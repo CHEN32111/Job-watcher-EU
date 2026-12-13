@@ -25,7 +25,8 @@ type Config struct {
 	JobSpy             JobSpyConfig    `yaml:"jobspy"`
 	AI                 AIConfig        `yaml:"ai"`             // New AI config
 	RetentionDays      int             `yaml:"retention_days"` // Days to keep job history
-	MaxDaysOld         int             `yaml:"max_days_old"`   // Filter jobs older than X days
+	GraduateMaxDaysOld int             `yaml:"graduate_max_days_old"`
+	MaxDaysOld         int             `yaml:"max_days_old"` // Filter jobs older than X days
 }
 
 var cfg Config
@@ -73,6 +74,11 @@ func loadOldJobs() map[string]int64 {
 		seen := map[string]int64{}
 		for _, r := range records {
 			seen[r.Job.ID] = r.FirstSeen
+			if key := jobURLKey(r.Job.Link); key != "" {
+				if seen[key] < r.FirstSeen {
+					seen[key] = r.FirstSeen
+				}
+			}
 		}
 		return seen
 	}
@@ -85,6 +91,9 @@ func loadOldJobs() map[string]int64 {
 	now := time.Now().Unix()
 	for _, j := range jobs {
 		seen[j.ID] = now // Assume they were seen now
+		if key := jobURLKey(j.Link); key != "" {
+			seen[key] = now
+		}
 	}
 	return seen
 }
@@ -115,8 +124,10 @@ func saveJobRecords(jobs []Job, existingRecords map[string]int64) {
 	}
 
 	// Add new jobs
+	added := make(map[string]bool)
 	for _, j := range jobs {
-		if _, exists := existingRecords[j.ID]; !exists {
+		if _, exists := existingRecords[j.ID]; !exists && !added[j.ID] {
+			added[j.ID] = true
 			records = append(records, JobRecord{
 				Job:       j,
 				FirstSeen: now,
@@ -396,13 +407,7 @@ func main() {
 	fmt.Printf("\n⏱️  Fetched in %.1f seconds\n", elapsed.Seconds())
 
 	// Filter for new eligible jobs (not seen before + matches filters)
-	var newOnes []Job
-	for _, j := range jobs {
-		_, alreadySeen := old[j.ID]
-		if !alreadySeen && isEligibleJob(j) {
-			newOnes = append(newOnes, j)
-		}
-	}
+	newOnes := selectNewJobs(jobs, old)
 
 	fmt.Printf("\nTotal jobs fetched: %d\n", len(jobs))
 	fmt.Printf("New jobs matching keywords: %d\n", len(newOnes))
@@ -467,7 +472,7 @@ func main() {
 	if len(finalJobs) > 0 {
 		msg := "🚨 New Jobs Found:\n\n"
 		for _, j := range finalJobs {
-			msg += fmt.Sprintf("• %s\n%s\n\n", j.Title, j.Link)
+			msg += fmt.Sprintf("• %s\n%s\n\n", j.Title+jobRiskLabel(j), j.Link)
 		}
 		sendTelegram(msg)
 	}

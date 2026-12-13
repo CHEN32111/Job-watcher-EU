@@ -71,6 +71,48 @@ keywords:
   - market analyst
   - category analyst
 
+  - shopper insights
+  - shopper research
+  - consumer intelligence
+  - customer intelligence
+  - customer analytics
+  - customer journey analyst
+  - retail insights
+  - retail analytics
+  - commercial insights
+  - sales insights
+  - sales analyst
+  - market insights
+  - market research analyst
+  - market research executive
+  - competitive intelligence
+  - research analyst
+  - research executive
+  - research consultant
+  - research associate
+  - insight executive
+  - insights executive
+  - insight consultant
+  - insights consultant
+  - brand tracking
+  - brand insights
+  - marketing analyst
+  - marketing data analyst
+  - marketing effectiveness
+  - marketing measurement
+  - marketing science
+  - pricing analyst
+  - revenue growth analyst
+  - revenue growth management
+  - commercial analyst
+  - category insights
+  - category development
+  - audience insights
+  - audience analyst
+  - media analytics
+  - product analyst
+  - voice of customer
+
   # Strategy & Strategic Projects
   - strategy
   - strategic planning
@@ -104,6 +146,8 @@ keywords:
   - account management
   - customer success
   - revenue operations
+  - revops
+  - marketing operations
   - sales operations
   - commercial excellence
   - e-commerce
@@ -118,8 +162,30 @@ keywords:
   - entry level
   - entry-level
   - early career
+  - graduate
+  - graduate scheme
+  - graduate analyst
+  - graduate consultant
+  - graduate associate
+  - graduate development programme
+  - graduate development program
+  - graduate leadership programme
+  - graduate leadership program
+  - graduate rotation
+  - rotational programme
+  - rotational program
+  - commercial graduate
+  - marketing graduate
+  - management traineeship
+  - commercial traineeship
+  - future leaders programme
+  - future leaders program
+  - leadership development programme
+  - leadership development program
+  - young professionals programme
+  - emerging talent
 
-# Four target countries
+# Five target countries
 locations:
   # Belgium
   - belgium
@@ -165,6 +231,41 @@ locations:
   - koln
   - dusseldorf
 
+  # United Kingdom
+  - united kingdom
+  - uk
+  - gb
+  - great britain
+  - england
+  - scotland
+  - wales
+  - northern ireland
+  - london
+  - manchester
+  - birmingham
+  - edinburgh
+  - glasgow
+  - bristol
+  - leeds
+  - liverpool
+  - cambridge
+  - oxford
+  - reading
+  - milton keynes
+  - nottingham
+  - sheffield
+  - southampton
+  - newcastle
+  - belfast
+  - cardiff
+  - slough
+  - watford
+  - guildford
+  - maidenhead
+  - berkshire
+  - surrey
+  - hertfordshire
+
   # Remote
   - remote
   - europe
@@ -172,9 +273,18 @@ locations:
 
 max_experience_years: 3
 max_days_old: 7
+# Longer lookback for graduate programmes; retain IDs beyond that window.
+graduate_max_days_old: 60
+retention_days: 90
 
-# Initial exclusion rules
-exclude_keywords: []
+# Additional title-only exclusions (built-in role rules also apply)
+exclude_keywords:
+  - freelance
+  - self-employed
+  - student worker
+  - brand ambassador
+  - graphic designer
+  - videographer
 
 indeed_rss: []
 

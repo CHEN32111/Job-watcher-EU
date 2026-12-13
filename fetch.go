@@ -8,6 +8,10 @@ import (
 )
 
 type Job struct {
+	Role        string    `json:"role,omitempty"`
+	Company     string    `json:"company,omitempty"`
+	Location    string    `json:"location,omitempty"`
+	JobType     string    `json:"job_type,omitempty"`
 	ID          string    `json:"id"`
 	Title       string    `json:"title"`
 	Link        string    `json:"link"`

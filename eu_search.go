@@ -6,51 +6,98 @@ import (
 	"time"
 )
 
-// Only remove clearly unwanted job titles, not words in full descriptions.
-var euExcludeTitle = regexp.MustCompile(`(?i)\b(intern(ship)?|stage|stagiaire|alternance|apprentice(ship)?|apprentissage|werkstudent|working student|praktikum|senior|director|head of|vice president|principal)\b`)
+// Only match the actual role title, not the company or job description.
+var euExcludeTitle = regexp.MustCompile(`(?i)\b(intern(ship)?|stage|stagiair(e)?|alternance|apprentice(ship)?|apprentissage|werkstudent(in)?|working student|student worker|student job|jobstudent|praktikum|praktikant(in)?|senior|sr\.?|director|head of|vice president|principal|team lead|marketing lead|growth lead|strategy lead|brand lead|category lead|insights lead|commercial lead|content lead|project lead|lead consultant|freelanc(e|er)|self-employed|brand ambassador|graphic designer|videographer|software developer|crm developer|phd|postdoctoral|chief executive|chief marketing)\b`)
+var euRelevantTitle = regexp.MustCompile(`(?i)\b(marketing|marketeer|brand|growth|social media|content|insights?|consumer|shopper|market research|market analyst|market intelligence|research (executive|analyst|consultant|associate)|strategy|strategic|project|business development|category|crm|communications?|partnerships?|commercial|business analyst|sales analyst|pricing analyst|campaign|e-commerce|ecommerce|community|innovation|consult(ant|ing)|customer success|customer analytics|customer intelligence|customer journey|revenue operations|revops|sales operations|demand generation|competitive intelligence|marketing science|product analyst|audience analyst|media analytics|brand tracking)\b`)
+var graduateTitle = regexp.MustCompile(`(?i)\b(graduate|trainee(ship)?|future leaders?|rotational (program(me)?|scheme)|leadership development (program(me)?|scheme)|early careers?|young professionals? (program(me)?|scheme)|emerging talent)\b`)
+var irrelevantGraduateTitle = regexp.MustCompile(`(?i)\b(software|engineering|engineer|accounting|audit|actuarial|investment banking|tax|treasury|finance|nursing|pharmacy|medical doctor|cybersecurity|construction|mechanical|electrical)\b`)
+var unrelatedTitle = regexp.MustCompile(`(?i)\b(software engineer|data engineer|solution architect|technical architect|crm developer|salesforce developer|financial analyst|accountant|business analyst (banking|bank|insurance|finance)|procurement|strategic buyer|category buyer|brand representative)\b`)
 
-// Require a relevant role in the job title to avoid Data Engineer / MSL noise.
-var euRelevantTitle = regexp.MustCompile(`(?i)\b(marketing|marketeer|brand|growth|social media|content|insights?|consumer|market research|strategy|strategic|project|business development|category|crm|communications?|partnerships?|commercial|business analyst|campaign|e-commerce|ecommerce|community|innovation|consult(ant|ing)|customer success|product marketing|digital marketing)\b`)
+func isGraduateRole(title string) bool { return graduateTitle.MatchString(title) }
+
+func relevantRole(title string) bool {
+	if euExcludeTitle.MatchString(title) || unrelatedTitle.MatchString(title) {
+		return false
+	}
+	if isGraduateRole(title) {
+		return !irrelevantGraduateTitle.MatchString(title)
+	}
+	return euRelevantTitle.MatchString(title)
+}
+
+type searchCountry struct{ Location, Indeed string }
+
+var searchCountries = []searchCountry{
+	{"Belgium", "Belgium"}, {"France", "France"}, {"Netherlands", "Netherlands"}, {"Germany", "Germany"}, {"United Kingdom", "UK"},
+}
+
+// Two searches per country per run. Epoch hours avoid resetting
+// the rotation at midnight; a regularly running workflow covers all groups.
+var searchGroups = [][]string{
+	{"marketing", "brand manager"},
+	{"consumer insights", "shopper insights"},
+	{"graduate programme", "graduate scheme"},
+	{"CRM", "revenue operations"},
+	{"market research", "research executive"},
+	{"strategy analyst", "junior consultant"},
+	{"marketing analyst", "customer insights"},
+	{"management trainee", "graduate analyst"},
+	{"business development", "category management"},
+	{"market analyst", "market intelligence"},
+	{"growth marketing", "performance marketing"},
+	{"commercial analyst", "business analyst"},
+	{"graduate program", "commercial graduate"},
+	{"product marketing", "commercial excellence"},
+	{"research consultant", "category development"},
+	{"marketing graduate", "future leaders programme"},
+	{"rotational programme", "graduate consultant"},
+	{"social media", "content marketing"},
+}
+
+func searchGroupIndex(now time.Time) int { return int((now.Unix() / 3600) % int64(len(searchGroups))) }
+
+func graduateSearchTerm(term string) bool { return isGraduateRole(term) }
+
+func graduateDays(cfg Config) int {
+	if cfg.GraduateMaxDaysOld > 0 {
+		return cfg.GraduateMaxDaysOld
+	}
+	return 60
+}
 
 func fetchEuropeJobSpyJobs(cfg Config, sites []string) ([]Job, error) {
-	countries := []string{"Belgium", "France", "Netherlands", "Germany"}
-	// Rotate groups hourly to cover all role families without overwhelming job sites.
-	groups := [][]string{
-		{"marketing", "brand"},
-		{"growth", "social media"},
-		{"content", "consumer insights"},
-		{"strategy", "strategic project"},
-		{"business development", "category management"},
-		{"CRM", "business analyst"},
-	}
-	groupIndex := time.Now().UTC().Hour() % len(groups)
-	terms := groups[groupIndex]
-	fmt.Printf("EU search group %d/%d: %v\n", groupIndex+1, len(groups), terms)
-
+	groupIndex := searchGroupIndex(time.Now())
+	terms := searchGroups[groupIndex]
+	fmt.Printf("Europe/UK search group %d/%d: %v\n", groupIndex+1, len(searchGroups), terms)
 	seen := make(map[string]bool)
 	all := make([]Job, 0)
 	successfulSearches := 0
-
-	for _, country := range countries {
+	for _, country := range searchCountries {
 		for _, term := range terms {
 			searchCfg := cfg
-			searchCfg.JobSpy = cfg.JobSpy
 			searchCfg.JobSpy.SearchTerm = term
-			searchCfg.JobSpy.GoogleSearchTerm = fmt.Sprintf("junior %s English speaking jobs %s", term, country)
-			searchCfg.JobSpy.Location = country
-			searchCfg.JobSpy.CountryIndeed = country
-			searchCfg.JobSpy.JobType = "fulltime"
+			searchCfg.JobSpy.GoogleSearchTerm = fmt.Sprintf("%s jobs in %s", term, country.Location)
+			searchCfg.JobSpy.Location = country.Location
+			searchCfg.JobSpy.CountryIndeed = country.Indeed
+			// Don't request fulltime only: fixed-term contracts and graduate jobs
+			// are not consistently classified across sites. Filter explicit types later.
+			searchCfg.JobSpy.JobType = ""
 			searchCfg.JobSpy.ResultsWanted = 15
-
-			fmt.Printf("Searching %s | %s\n", country, term)
+			if graduateSearchTerm(term) {
+				searchCfg.JobSpy.HoursOld = graduateDays(cfg) * 24
+				searchCfg.JobSpy.ResultsWanted = 25
+			} else if cfg.MaxDaysOld > 0 {
+				searchCfg.JobSpy.HoursOld = cfg.MaxDaysOld * 24
+			}
+			fmt.Printf("Searching %s | %s | last %d hours\n", country.Location, term, searchCfg.JobSpy.HoursOld)
 			jobs, err := fetchJobSpyJobsForSites(searchCfg, sites)
 			if err != nil {
-				fmt.Printf("Warning: %s / %s: %v\n", country, term, err)
+				fmt.Printf("Warning: %s / %s: %v\n", country.Location, term, err)
 				continue
 			}
 			successfulSearches++
 			for _, job := range jobs {
-				if seen[job.ID] || euExcludeTitle.MatchString(job.Title) || !euRelevantTitle.MatchString(job.Title) {
+				if seen[job.ID] || !relevantRole(roleTitle(job)) {
 					continue
 				}
 				seen[job.ID] = true
@@ -58,10 +105,9 @@ func fetchEuropeJobSpyJobs(cfg Config, sites []string) ([]Job, error) {
 			}
 		}
 	}
-
 	if successfulSearches == 0 {
-		return nil, fmt.Errorf("all European JobSpy searches failed")
+		return nil, fmt.Errorf("all European/UK JobSpy searches failed")
 	}
-	fmt.Printf("EU search: %d unique candidate jobs (%d successful queries)\n", len(all), successfulSearches)
+	fmt.Printf("Europe/UK search: %d unique candidate jobs (%d successful queries)\n", len(all), successfulSearches)
 	return all, nil
 }

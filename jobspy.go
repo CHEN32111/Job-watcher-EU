@@ -45,6 +45,7 @@ type jobSpyRecord struct {
 	DatePosted   string `json:"date_posted"`
 	IsRemote     *bool  `json:"is_remote"`
 	Description  string `json:"description"`
+	JobType      string `json:"job_type"`
 }
 
 var jobSpySourceNames = map[string]string{
@@ -274,6 +275,10 @@ func jobFromJobSpyRecord(record jobSpyRecord) (Job, bool) {
 
 	return Job{
 		ID:          jobID,
+		Role:        strings.TrimSpace(record.Title),
+		Company:     strings.TrimSpace(record.Company),
+		Location:    location,
+		JobType:     strings.TrimSpace(record.JobType),
 		Title:       title,
 		Link:        link,
 		Source:      source,
